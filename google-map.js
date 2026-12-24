@@ -1,9 +1,11 @@
-// The restricted browser key is supplied by the user on their own device.
-// No key or route is stored in the published source or sent to our server.
+// V5: public, restricted browser configuration; optional local override.
+import {CENTRAL_BROWSER_KEY,validBrowserKey,chooseBrowserKey,shouldAutoLoad} from './maps-config.js';
 const $=id=>document.getElementById(id), KEY='ssd-google-browser-key-v3', MODE='ssd-map-mode-v3';
 const read=(s,k)=>{try{return s.getItem(k)||''}catch{return ''}};
 const write=(s,k,v)=>{try{if(v)s.setItem(k,v);else s.removeItem(k)}catch{}};
-function currentKey(){return read(sessionStorage,KEY)||read(localStorage,KEY)}
+const centralReady=()=>validBrowserKey(CENTRAL_BROWSER_KEY);
+const personalKey=()=>chooseBrowserKey(read(sessionStorage,KEY),read(localStorage,KEY),'');
+function currentKey(){return chooseBrowserKey(read(sessionStorage,KEY),read(localStorage,KEY))}
 const pos=p=>({lat:p.lat,lng:p.lon});
 const message=(t,kind='')=>{$('gmMessage').textContent=t;$('gmMessage').className='gm-message '+kind};
 const label=(t)=>{$('mapDescription').textContent=t};
@@ -69,11 +71,11 @@ export function initGoogleMap({getRows,getStart,getLive=()=>null,getPlan=()=>({r
    if(authDenied)throw Error('API Key tidak dapat disahkan.');active=true;gm.hidden=false;grid.hidden=true;write(sessionStorage,MODE,'google');label('Google Maps · pin pepasangan');message('Laluan putus-putus ialah garis lurus. Tekan Kira laluan jalan untuk ikut jalan sebenar.');sync(true);
   }catch(e){showGrid(e.message||'Google Maps gagal dimuatkan.')}finally{loading=false;toggle.disabled=false;refreshButtons()}
  }
- function openSettings(){let old=currentKey();$('gmKey').value='';$('gmKey').placeholder=old?'Key sedia ada · masukkan untuk ganti':'Masukkan API Key Google Maps';$('rememberKey').checked=!!read(localStorage,KEY);$('keyState').textContent=old?'API Key telah ditetapkan pada pelayar ini.':'API Key belum ditetapkan.';$('googleSettings').showModal()}
+ function openSettings(){let own=personalKey();$('gmKey').value='';$('gmKey').placeholder=own?'Key sendiri telah disimpan · masukkan untuk ganti':centralReady()?'Key pusat tersedia · tidak perlu diisi':'Masukkan key sendiri atau hubungi admin';$('rememberKey').checked=!!read(localStorage,KEY);$('keyState').textContent=own?'Menggunakan key sendiri di pelayar ini.':centralReady()?'API Key pusat tersedia. Tidak perlu masukkan key sendiri.':'API Key pusat belum dikonfigurasi oleh admin.';$('removeKey').textContent=centralReady()?'Guna key pusat':'Buang key sendiri';$('removeKey').disabled=!own;$('googleSettings').showModal()}
  $('mapSettings').onclick=openSettings;
- $('googleSettingsForm').onsubmit=e=>{e.preventDefault();const input=$('gmKey').value.trim(),key=input||currentKey();if(!key){$('keyState').textContent='Masukkan API Key terlebih dahulu.';return}if(!/^[\w-]{20,150}$/.test(key)){$('keyState').textContent='Format API Key tidak sah. Salin Key penuh daripada Google.';return}
-  let remember=$('rememberKey').checked;write(sessionStorage,KEY,key);write(localStorage,KEY,remember?key:'');$('gmKey').value='';write(sessionStorage,MODE,'google');$('googleSettings').close();location.reload()};
- $('closeGoogleSettings').onclick=()=>$('googleSettings').close();$('removeKey').onclick=()=>{write(sessionStorage,KEY,'');write(localStorage,KEY,'');write(sessionStorage,MODE,'grid');location.reload()};
+ $('googleSettingsForm').onsubmit=e=>{e.preventDefault();const input=$('gmKey').value.trim(),key=input||currentKey();if(!key){$('keyState').textContent='Key pusat belum tersedia. Masukkan key sendiri atau hubungi admin.';return}if(!validBrowserKey(key)){$('keyState').textContent='Format API Key tidak sah. Salin Key penuh daripada Google.';return}
+  if(input||personalKey()){let remember=$('rememberKey').checked;write(sessionStorage,KEY,key);write(localStorage,KEY,remember?key:'');}$('gmKey').value='';write(sessionStorage,MODE,'google');$('googleSettings').close();location.reload()};
+ $('closeGoogleSettings').onclick=()=>$('googleSettings').close();$('removeKey').onclick=()=>{write(sessionStorage,KEY,'');write(localStorage,KEY,'');write(sessionStorage,MODE,centralReady()?'google':'grid');location.reload()};
  toggle.onclick=()=>active?showGrid():activate();
  sat.onclick=()=>{if(!active)return;currentMapType=currentMapType==='roadmap'?'satellite':'roadmap';map.setMapTypeId(currentMapType);sat.textContent=currentMapType==='roadmap'?'Satelit':'Peta jalan';sat.setAttribute('aria-pressed',String(currentMapType==='satellite'))};
  roadClear.onclick=()=>clearRoad('Laluan jalan dipadam. Penanda dan rekod tidak berubah.');
@@ -90,6 +92,6 @@ export function initGoogleMap({getRows,getStart,getLive=()=>null,getPlan=()=>({r
   }if(id!==requestId||!active)return;roads=built;roads.forEach(p=>p.setMap(map));roadSig=sig;roadOrigin=start;roadScope=plan.scope;roadWasLive=plan.source==='GPS semasa';drawGuide();$('gmRouteDistance').textContent=(meters/1000).toFixed(2)+' km';$('gmRouteTime').textContent=hasTime?duration(ms):'Masa tidak tersedia';$('gmRouteInfo').hidden=false;routeStatus=(plan.scope==='remaining'?'Baki laluan jalan':'Keseluruhan laluan jalan')+' · dari '+plan.source+' · tanpa masa berhenti.';message(routeStatus,'ok');
   }catch(e){if(id===requestId){built.forEach(p=>p.setMap(null));message('Laluan jalan tidak dapat dikira. Semak Routes API / kuota atau gunakan Navigasi Google Maps. Peta dan turutan asal dikekalkan.','warn')}}finally{if(id===requestId){requestBusy=false;refreshButtons()}}
  };
- refreshButtons();if(read(sessionStorage,MODE)==='google'&&currentKey())activate();else message('Sediakan API Key untuk paparkan Google Maps sebenar.');
+ refreshButtons();const mode=read(sessionStorage,MODE);if(shouldAutoLoad(currentKey(),mode))activate();else if(currentKey())message('Google Maps tersedia. Tekan Google Maps untuk paparan jalan.');else message('Google Maps: key pusat belum dikonfigurasi. Peta koordinat dan navigasi biasa masih boleh digunakan.');
  return {get active(){return active},sync,syncLive,fit,clearRoad,activate};
 }

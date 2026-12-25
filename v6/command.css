@@ -21,3 +21,10 @@
 .member-stop{margin-left:8px;background:#b45309;color:white;border:1px solid #b45309;font-weight:700}.member-stop:hover{background:#92400e}
 
 #v62Stop{margin-left:0;flex-shrink:0}#v62Stop:disabled{opacity:.55;cursor:not-allowed}#v62StopStatus{font-size:14px;color:#516678;margin-top:9px}
+
+/* V6 map: complete distance scale card, exact-width ruler, separate attribution. */
+#map #scale{box-sizing:content-box;position:absolute;right:14px;bottom:34px;z-index:5;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:center;height:auto;padding:6px 9px 7px;border:1px solid #d2dfe6;border-radius:9px;background:rgba(255,255,255,.96);color:#173d54;font-size:12px;font-weight:700;line-height:1.2;text-align:center;white-space:nowrap;box-shadow:0 2px 9px #183b5026;pointer-events:none}
+#map #scale:empty{display:none}
+#map #mapNotice{max-width:calc(100% - 190px)}
+#map #scale::after{content:"";display:block;width:100%;height:8px;background:linear-gradient(#245570,#245570) left center/2px 8px no-repeat,linear-gradient(#245570,#245570) right center/2px 8px no-repeat,linear-gradient(#245570,#245570) center center/100% 2px no-repeat}
+@media(max-width:600px){#map #scale{right:9px;bottom:36px;padding:5px 7px 6px;font-size:11px}#map #mapNotice{bottom:88px;max-width:calc(100% - 16px)}}

@@ -27,10 +27,10 @@ Deno.serve(async(req)=>{
   if(b?.action!=='create')return respond(400,{error:'Tindakan tidak sah'});
   const email=typeof b.email==='string'?b.email.trim().toLowerCase():'',password=typeof b.password==='string'?b.password:'';
   const full=typeof b.full_name==='string'?b.full_name.trim():'',team=typeof b.team==='string'?b.team.trim():'',worker=typeof b.employee_no==='string'?b.employee_no.trim():'';
-  if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||password.length<12||password.length>72||!full||full.length>150||!team||team.length>100||worker.length>40||b.confirm_verified!==true)return respond(400,{error:'Semak email, kata laluan (12–72 aksara), nama, pasukan dan pengesahan email'});
+  if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!password||new TextEncoder().encode(password).length>72||!full||full.length>150||!team||team.length>100||worker.length>40||b.confirm_verified!==true)return respond(400,{error:'Semak email, kata laluan (tidak kosong, maksimum 72 bait), nama, pasukan dan pengesahan email'});
   const admin=createClient(url,secret,opts);
   const {data:created,error:createError}=await admin.auth.admin.createUser({email,password,email_confirm:true});
-  if(createError||!created.user)return respond(400,{error:'Akaun tidak dapat dicipta. Semak email, akaun pendua dan polisi kata laluan.'});
+  if(createError||!created.user)return respond(400,{error:createError?.code==='weak_password'?'Kata laluan tidak memenuhi polisi Supabase. Pilih kata laluan yang lebih kuat.':'Akaun tidak dapat dicipta. Semak email, akaun pendua dan polisi kata laluan.'});
   const id=created.user.id;
   let saved=false;
   try {

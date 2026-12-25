@@ -24,7 +24,7 @@ export function generateInitialPassword(){
 export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile}){
  if(profile.role!=='admin'||field('v61Panel'))return;
  const section=node('section',undefined,'card admin-card');section.id='v61Panel';
- section.innerHTML=`<div class="command-title"><div><h2>Pengurusan anggota · V6.2 r6</h2><p>Daftar dan kemas kini akaun anggota yang diluluskan.</p></div><button id="v61Refresh" class="secondary">Semak sambungan</button></div>
+ section.innerHTML=`<div class="command-title"><div><h2>Pengurusan anggota · V6.2 r7</h2><p>Daftar dan kemas kini akaun anggota yang diluluskan.</p></div><button id="v61Refresh" class="secondary">Semak sambungan</button></div>
  <p id="v61Notice" class="notice" role="status">Menyemak backend…</p>
  <div id="v61Management" hidden>
  <details id="v61CreateDetails"><summary><strong>＋ Daftar anggota baharu</strong></summary><p id="v61CreateStatus">Menyemak fungsi pendaftaran…</p>

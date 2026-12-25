@@ -1,10 +1,12 @@
 import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r8';
+import {createDashboard} from './dashboard.js?v=v63-20261225-r1';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './config.js';
 const $=id=>document.getElementById(id), show=(id,yes=true)=>$(id).hidden=!yes;
 const KEY='ssd-v6-auth', base=SUPABASE_URL.replace(/\/$/,'');
 const configured=/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)&&SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_');
 let session=null,profile=null,run=null,timer=null,dirty=false,busy=false,loaded=false,rows=[],profiles=[],page=0,more=true,refreshing=null,change=0;
 const PAGE=50;
+let dashboard=null;
 function notice(id,msg,error=false){$(id).textContent=msg;$(id).classList.toggle('error',error);show(id,!!msg)}
 function saveSession(s){session=s;sessionStorage.setItem(KEY,JSON.stringify(s))}
 async function request(path,{method='GET',body,token=true}={}){
@@ -47,11 +49,11 @@ async function enroll(){
  const user=await request('/auth/v1/user');const result=await api('patrol_profiles?id=eq.'+encodeURIComponent(user.id)+'&select=*');
  profile=result[0];if(!profile||!profile.enabled)throw new Error('Akaun belum diluluskan oleh admin.');
  $('identity').textContent=profile.full_name+' · '+profile.team;show('access',false);show('logout');show('commandPanel');roleControls();
- $('commandHeading').textContent=profile.role==='admin'?'Dashboard Admin':'Rondaan anggota';
+ $('commandHeading').textContent=profile.role==='admin'?'Dashboard Command Center':'Rondaan anggota';
  $('commandSubtitle').textContent=profile.full_name+' · '+profile.team;
  notice('commandMessage','Akses disahkan. Waktu rekod: Malaysia (MYT).');
  initPasswordChange({request,ensure,saveSession,email:user.email});
- if(profile.role==='admin'){await refreshAdmin();await initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile})}else{
+ if(profile.role==='admin'){dashboard=createDashboard({api,fmt});await refreshAdmin();await initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile})}else{
   run=await fetchActive();window.V6_USER_ID=profile.id;window.V6_TEAM=profile.team;show('patrolApp');show('reset');
   await import('./patrol-app.js');loaded=true;
   $('team').value=profile.team;$('team').readOnly=true;
@@ -88,13 +90,13 @@ async function refreshAdmin(reset=true){
  const max=reset?PAGE:Math.max(PAGE,(page+1)*PAGE);
  let data=await api('patrol_sessions?select=*&order=started_at.desc,id.desc&limit='+Math.min(max,1000));
  rows=data;page=Math.ceil(data.length/PAGE)-1;more=data.length>=max&&max<1000;
- renderAdmin();notice('commandMessage','Dikemas kini '+fmt(new Date().toISOString())+' · KPI sesi berdasarkan '+rows.length+' rekod terkini yang dimuat.');
+ renderAdmin();await dashboard?.refresh(profiles);notice('commandMessage','Dikemas kini '+fmt(new Date().toISOString())+' · KPI sesi berdasarkan '+rows.length+' rekod terkini yang dimuat.');
  }catch(e){notice('commandMessage','Rekod tidak dapat dimuat: '+e.message,true)}finally{busy=false}
 }
 async function nextPage(){if(busy||!more)return;busy=true;try{let data=await api('patrol_sessions?select=*&order=started_at.desc,id.desc&limit='+PAGE+'&offset='+rows.length);rows.push(...data.filter(x=>!rows.some(y=>y.id===x.id)));page++;more=data.length===PAGE&&rows.length<1000;renderAdmin()}catch(e){notice('commandMessage',e.message,true)}finally{busy=false}}
 function renderAdmin(){
  const member=profiles.filter(x=>x.role==='member'&&x.enabled),online=p=>p.last_seen&&Date.now()-Date.parse(p.last_seen)<180000;
- $('kMembers').textContent=member.length;$('kOnline').textContent=member.filter(online).length;$('kActive').textContent=rows.filter(r=>r.status==='active').length;$('kDone').textContent=rows.reduce((n,r)=>n+r.checkpoints.filter(p=>p.done).length,0);
+
  $('memberList').replaceChildren();for(const p of member){let box=el('div','','admin-item');box.append(el('strong',p.full_name+' · '+p.team),el('small',(online(p)?'● Aktif baru-baru ini':'○ Tiada isyarat terkini'),online(p)?'online':'offline'),el('small','Aktiviti terakhir: '+fmt(p.last_seen)));$('memberList').append(box)}
  if(!member.length)$('memberList').append(el('p','Belum ada anggota diluluskan.'));
  const search=$('searchRuns').value.toLowerCase(),status=$('statusRuns').value;

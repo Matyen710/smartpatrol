@@ -1,4 +1,4 @@
-import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r4';
+import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r5';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './config.js';
 const $=id=>document.getElementById(id), show=(id,yes=true)=>$(id).hidden=!yes;
 const KEY='ssd-v6-auth', base=SUPABASE_URL.replace(/\/$/,'');
@@ -34,6 +34,15 @@ function controls(){
  $('sessionStatus').textContent=run?'Sesi aktif · mula '+fmt(run.started_at)+(dirty?' · perubahan belum dihantar':' · rekod diselaraskan'):'Tiada sesi aktif. Import checkpoint dan mulakan rondaan.';
 }
 async function fetchActive(){let result=await api('patrol_sessions?status=eq.active&user_id=eq.'+encodeURIComponent(profile.id)+'&select=*&limit=1');return result[0]||null}
+async function reconcileMember(){
+ if(!profile||profile.role!=='member')return false;
+ const list=await api('patrol_profiles?id=eq.'+encodeURIComponent(profile.id)+'&select=id,enabled');
+ if(!list.length||!list[0].enabled){sessionStorage.setItem('ssd-v6-notice','Akses akaun telah dinyahaktifkan atau dipadam oleh admin.');clearAuth();return true;}
+ if(!run)return false;
+ const currentId=run.id;const result=await api('patrol_sessions?id=eq.'+encodeURIComponent(currentId)+'&select=*&limit=1');if(run?.id!==currentId)return false;const saved=result[0];
+ if(!saved||saved.status==='ended'){clearTimeout(scheduled);run=null;dirty=false;$('consent').checked=false;if(saved&&loaded)window.V6_PATROL.restore(saved.checkpoints);controls();notice('commandMessage',saved?.ended_by_admin?'Rondaan dihentikan oleh admin. Rekod terakhir telah disimpan.':'Sesi rondaan telah tamat di server.');return true;}
+ return false;
+}
 async function enroll(){
  const user=await request('/auth/v1/user');const result=await api('patrol_profiles?id=eq.'+encodeURIComponent(user.id)+'&select=*');
  profile=result[0];if(!profile||!profile.enabled)throw new Error('Akaun belum diluluskan oleh admin.');
@@ -50,7 +59,7 @@ async function enroll(){
   dirty=false;controls();
   window.addEventListener('v6:change',()=>{if(run){dirty=true;change++;controls();queueSync()}});
  }
- await heartbeat();setInterval(async()=>{if(!document.hidden){await heartbeat();if(profile?.role==='admin')await refreshAdmin(false);else if(run&&dirty)await sync(false)}},60000);
+ await heartbeat();setInterval(async()=>{if(!document.hidden){await heartbeat();if(profile?.role==='admin')await refreshAdmin(false);else if(!busy){try{const ended=await reconcileMember();if(!ended&&run&&dirty)await sync(false)}catch(e){notice('commandMessage','Status sesi belum dapat disemak: '+e.message,true)}}}},60000);
 }
 let scheduled=null;
 function queueSync(){clearTimeout(scheduled);scheduled=setTimeout(()=>sync(false),1800)}
@@ -67,7 +76,7 @@ async function sync(end=false){
  if(end&&window.V6_PATROL.snapshot().some(p=>!p.done)&&!confirm('Masih ada checkpoint belum selesai. Tamatkan juga?'))return;
  busy=true;controls();if(end)$('patrolApp').inert=true;let version=change;
  try{run=record(await rpc('patrol_sync',{p_id:run.id,p_revision:run.revision,p_checkpoints:window.V6_PATROL.snapshot(),p_end:end}));dirty=version!==change;notice('commandMessage',end?'Sesi tamat. Rekod disimpan.':'Rekod terakhir dihantar: '+fmt(run.updated_at));if(end){run=null;dirty=false;$('consent').checked=false;}else if(dirty)queueSync()}
- catch(e){dirty=true;notice('commandMessage','Rekod belum dihantar: '+e.message+' · Cuba Hantar rekod semula. Jika sesi telah berubah, log masuk semula untuk memuat rekod server.',true)}
+ catch(e){dirty=true;let ended=false;try{ended=await reconcileMember()}catch{}if(!ended)notice('commandMessage','Rekod belum dihantar: '+e.message+' · Cuba Hantar rekod semula. Jika sesi telah berubah, log masuk semula untuk memuat rekod server.',true)}
  finally{busy=false;$('patrolApp').inert=false;controls()}
 }
 async function getProfiles(){let all=[];for(let offset=0;offset<10000;offset+=500){let batch=await api('patrol_profiles?select=*&order=id&limit=500&offset='+offset);all.push(...batch);if(batch.length<500)break}return all}
@@ -91,8 +100,8 @@ function renderAdmin(){
  const search=$('searchRuns').value.toLowerCase(),status=$('statusRuns').value;
  $('runList').replaceChildren();
  for(const r of rows){let p=profiles.find(p=>p.id===r.user_id),name=p?.full_name||'Akaun tidak tersedia';if(status&&r.status!==status||!(name+' '+r.team).toLowerCase().includes(search))continue;let box=el('div','','admin-item'),done=r.checkpoints.filter(x=>x.done).length;
- box.append(el('strong',name+' · '+r.team),el('small',(r.status==='active'?'Sedang berjalan':'Tamat')+' · '+done+'/'+r.checkpoints.length+' selesai'),el('small','Mula '+fmt(r.started_at)+' · Kemas kini '+fmt(r.updated_at)+(r.ended_at?' · Tamat '+fmt(r.ended_at):'')));
- let d=el('details'),list=el('ol');d.append(el('summary','Lihat checkpoint'));for(const c of r.checkpoints)list.append(el('li',c.name+' · '+(c.done?'Selesai '+fmt(c.visited)+' ('+c.method+')':'Belum selesai')));d.append(list);box.append(d);$('runList').append(box)}
+ box.append(el('strong',name+' · '+r.team),el('small',(r.status==='active'?'Sedang berjalan':r.ended_by_admin?'Dihentikan oleh admin':'Tamat')+' · '+done+'/'+r.checkpoints.length+' selesai'),el('small','Mula '+fmt(r.started_at)+' · Kemas kini '+fmt(r.updated_at)+(r.ended_at?' · Tamat '+fmt(r.ended_at):'')));
+ let d=el('details'),list=el('ol');d.append(el('summary','Lihat checkpoint'));for(const c of r.checkpoints)list.append(el('li',c.name+' · '+(c.done?'Selesai '+fmt(c.visited)+' ('+c.method+')':'Belum selesai')));d.append(list);box.append(d);if(r.status==='active'&&p?.role==='member'&&Object.hasOwn(p,'archived_at')&&!p.archived_at){const stop=el('button','Hentikan rondaan','danger member-stop');stop.type='button';stop.onclick=async()=>{if(busy||!confirm('Hentikan rondaan '+name+'? Rekod terakhir yang diterima server dikekalkan.'))return;busy=true;stop.disabled=true;try{const count=await rpc('patrol_admin_stop_member',{p_id:r.user_id});busy=false;await refreshAdmin();notice('commandMessage',count>0?'Rondaan dihentikan oleh admin.':'Tiada sesi aktif untuk dihentikan.')}catch(e){notice('commandMessage','Rondaan tidak dapat dihentikan: '+e.message,true)}finally{busy=false;stop.disabled=false}};box.append(stop)}$('runList').append(box)}
  if(!$('runList').children.length)$('runList').append(el('p','Tiada rekod sepadan.'));
  $('moreRuns').disabled=!more;
 }
@@ -103,6 +112,6 @@ const maskLoginPassword=wireVisibility('password','loginTogglePassword');
 $('loginForm').onsubmit=async e=>{e.preventDefault();maskLoginPassword();$('loginButton').disabled=true;try{saveSession(await request('/auth/v1/token?grant_type=password',{method:'POST',token:false,body:{email:$('email').value.trim(),password:$('password').value}}));$('password').value='';await enroll()}catch(e){sessionStorage.removeItem(KEY);session=null;show('access');show('commandPanel',false);show('patrolApp',false);show('logout',false);show('reset',false);notice('authMessage',e.message,true)}finally{$('loginButton').disabled=false}};
 $('logout').onclick=async()=>{if(busy)return;if(run&&dirty&&!confirm('Rekod belum dihantar. Log keluar tanpa menyelaraskan perubahan?'))return;try{await ensure();await request('/auth/v1/logout?scope=local',{method:'POST'})}catch{}clearAuth()};
 $('consent').onchange=controls;$('startShift').onclick=start;$('syncShift').onclick=()=>{dirty=true;sync(false)};$('endShift').onclick=()=>sync(true);$('refreshCommand').onclick=()=>refreshAdmin();$('searchRuns').oninput=renderAdmin;$('statusRuns').onchange=renderAdmin;$('moreRuns').onclick=nextPage;$('exportAdmin').onclick=download;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&profile)heartbeat()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&profile){heartbeat();if(profile.role==='member'&&!busy)reconcileMember().catch(()=>{})}});
 window.addEventListener('beforeunload',e=>{if(run&&dirty){e.preventDefault();e.returnValue=''}});
-if(!configured){show('setupNotice')}else{show('loginForm');try{session=JSON.parse(sessionStorage.getItem(KEY));if(session){await ensure();await enroll()}}catch(e){sessionStorage.removeItem(KEY);session=null;show('access');show('commandPanel',false);show('patrolApp',false);show('logout',false);show('reset',false);notice('authMessage',e.message,true)}}
+if(!configured){show('setupNotice')}else{show('loginForm');const priorNotice=sessionStorage.getItem('ssd-v6-notice');if(priorNotice){sessionStorage.removeItem('ssd-v6-notice');notice('authMessage',priorNotice,true)}try{session=JSON.parse(sessionStorage.getItem(KEY));if(session){await ensure();await enroll()}}catch(e){sessionStorage.removeItem(KEY);session=null;show('access');show('commandPanel',false);show('patrolApp',false);show('logout',false);show('reset',false);notice('authMessage',e.message,true)}}

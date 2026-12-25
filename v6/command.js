@@ -1,4 +1,4 @@
-import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r2';
+import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r3';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './config.js';
 const $=id=>document.getElementById(id), show=(id,yes=true)=>$(id).hidden=!yes;
 const KEY='ssd-v6-auth', base=SUPABASE_URL.replace(/\/$/,'');

@@ -24,7 +24,7 @@ export function generateInitialPassword(){
 export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile}){
  if(profile.role!=='admin'||field('v61Panel'))return;
  const section=node('section',undefined,'card admin-card');section.id='v61Panel';
- section.innerHTML=`<div class="command-title"><div><h2>Pengurusan anggota · V6.2 r4</h2><p>Daftar dan kemas kini akaun anggota yang diluluskan.</p></div><button id="v61Refresh" class="secondary">Semak sambungan</button></div>
+ section.innerHTML=`<div class="command-title"><div><h2>Pengurusan anggota · V6.2 r5</h2><p>Daftar dan kemas kini akaun anggota yang diluluskan.</p></div><button id="v61Refresh" class="secondary">Semak sambungan</button></div>
  <p id="v61Notice" class="notice" role="status">Menyemak backend…</p>
  <div id="v61Management" hidden>
  <details id="v61CreateDetails"><summary><strong>＋ Daftar anggota baharu</strong></summary><p id="v61CreateStatus">Menyemak fungsi pendaftaran…</p>
@@ -37,7 +37,7 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
  <details><summary><strong>Audit pengurusan akaun · 30 perubahan terakhir</strong></summary><div id="v61Audit" class="admin-list"></div></details>
  </div>`;
  document.getElementById('adminControls').insertBefore(section,document.getElementById('adminControls').children[1]);
- let roster=[],editing=null,working=false,ready=false,edgeReady=false,autoEmail=false,deleteReady=false,emailReady=false;
+ let roster=[],editing=null,working=false,ready=false,edgeReady=false,autoEmail=false,deleteReady=false,emailReady=false,archiveReady=false,activeIds=new Set();
  const pw=field('v61Password'),mask=wireVisibility('v61Password','v61TogglePassword'),receiptMask=wireVisibility('v61ReceiptPassword','v61ReceiptEye');
  let receiptTimer=null;
  const countPassword=()=>{field('v61PasswordCount').textContent=pw.value?'Dijana automatik · '+pw.value.length+' aksara':'Akan dijana apabila borang dibuka'};
@@ -62,7 +62,7 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
   for(const p of roster){
    if(status==='active'&&!p.enabled||status==='disabled'&&p.enabled||![p.full_name,p.email,p.team,p.employee_no].join(' ').toLowerCase().includes(q))continue;
    const box=node('div',undefined,'admin-item');box.append(node('strong',p.full_name),node('small',p.email||(!emailReady?'E-mel belum tersedia':'Tiada e-mel berdaftar')),node('small',p.team+' · No. pekerja: '+(p.employee_no||'—')),node('small',(p.role==='admin'?'Pentadbir':'Anggota')+' · '+(p.enabled?'Akses aktif':'Dinyahaktif'),p.enabled?'online':'offline'));
-   if(p.role==='member'){const edit=node('button','Edit akses / profil','secondary');edit.type='button';edit.onclick=()=>{if(working)return;openEdit(p)};box.append(edit);if(p.enabled===false){const remove=node('button','Padam','danger member-delete');remove.type='button';remove.disabled=!deleteReady;const warning=node('small',deleteReady?'':'Fungsi Padam belum tersedia. Jalankan migration-v62-delete.sql dan Semak sambungan.');warning.setAttribute('role','status');warning.hidden=deleteReady;remove.onclick=()=>deleteMember(p,warning,remove);box.append(remove,warning)}if(p.enabled&&autoEmail){const resend=node('button','Hantar semula kod','secondary');resend.type='button';resend.onclick=async()=>{if(working||!edgeReady||!autoEmail)return;if(!confirm('Hantar kod penetapan kata laluan kepada '+p.full_name+'?'))return;lock(true);resend.disabled=true;try{const result=await callEdge({action:'resend_activation',id:p.id});msg(result.email_requested===true?'Permintaan e-mel diterima. Minta anggota semak Inbox atau Spam.':'E-mel tidak dapat dihantar. Semak SMTP atau tunggu sebelum cuba semula.',result.email_requested!==true)}catch(e){msg('Penghantaran tidak berjaya: '+e.message,true)}finally{resend.disabled=false;lock(false)}};box.append(resend)}}
+   if(p.role==='member'){const edit=node('button','Edit akses / profil','secondary');edit.type='button';edit.onclick=()=>{if(working)return;openEdit(p)};box.append(edit);if(archiveReady&&activeIds.has(p.id)){const stop=node('button','Hentikan rondaan','danger member-stop');stop.type='button';stop.onclick=()=>stopMember(p,stop);box.append(stop,node('small','Rondaan sedang berjalan','online'))}if(p.enabled===false){const remove=node('button','Padam','danger member-delete');remove.type='button';remove.disabled=!deleteReady;const warning=node('small',deleteReady?'':'Fungsi Padam belum tersedia. Jalankan migration-v62-delete.sql dan Semak sambungan.');warning.setAttribute('role','status');warning.hidden=deleteReady;remove.onclick=()=>deleteMember(p,warning,remove);box.append(remove,warning)}if(p.enabled&&autoEmail){const resend=node('button','Hantar semula kod','secondary');resend.type='button';resend.onclick=async()=>{if(working||!edgeReady||!autoEmail)return;if(!confirm('Hantar kod penetapan kata laluan kepada '+p.full_name+'?'))return;lock(true);resend.disabled=true;try{const result=await callEdge({action:'resend_activation',id:p.id});msg(result.email_requested===true?'Permintaan e-mel diterima. Minta anggota semak Inbox atau Spam.':'E-mel tidak dapat dihantar. Semak SMTP atau tunggu sebelum cuba semula.',result.email_requested!==true)}catch(e){msg('Penghantaran tidak berjaya: '+e.message,true)}finally{resend.disabled=false;lock(false)}};box.append(resend)}}
    list.append(box)
   }
   if(!list.children.length)list.append(node('p','Tiada akaun sepadan.'));
@@ -72,27 +72,30 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
    ready=(await rpc('patrol_admin_ready'))===true;
    if(!ready)throw Error('Akses admin tidak dibenarkan');
    try{deleteReady=(await rpc('patrol_admin_delete_ready'))===true}catch{deleteReady=false}
+   try{archiveReady=(await rpc('patrol_admin_archive_ready'))===true}catch{archiveReady=false}
+   activeIds=new Set();if(archiveReady){try{for(let offset=0;;offset+=500){const batch=await api('patrol_sessions?select=user_id&status=eq.active&order=user_id&limit=500&offset='+offset);for(const s of batch)activeIds.add(s.user_id);if(batch.length<500)break}}catch{activeIds=new Set()}}
    syncDelete();
    field('v61Management').hidden=false;
-   roster=[];emailReady=true;for(let offset=0;offset<10000;offset+=500){const batch=await api('patrol_profiles?select=id,full_name,team,role,enabled,employee_no&order=full_name.asc,id.asc&limit=500&offset='+offset);if(batch.length&&emailReady){try{const mail=await rpc('patrol_admin_member_emails',{p_ids:batch.map(p=>p.id)});const lookup=new Map(mail.map(m=>[m.id,m.email]));for(const p of batch)p.email=lookup.get(p.id)||''}catch{emailReady=false}}roster.push(...batch);if(batch.length<500)break}
+   roster=[];emailReady=true;for(let offset=0;offset<10000;offset+=500){const batch=await api('patrol_profiles?select=id,full_name,team,role,enabled,employee_no'+(archiveReady?'&archived_at=is.null':'')+'&order=full_name.asc,id.asc&limit=500&offset='+offset);if(batch.length&&emailReady){try{const mail=await rpc('patrol_admin_member_emails',{p_ids:batch.map(p=>p.id)});const lookup=new Map(mail.map(m=>[m.id,m.email]));for(const p of batch)p.email=lookup.get(p.id)||''}catch{emailReady=false}}roster.push(...batch);if(batch.length<500)break}
    render();
    const audit=await api('patrol_account_audit?select=actor_id,target_id,action,created_at&order=created_at.desc,id.desc&limit=30');
-   field('v61Audit').replaceChildren();const labels={CREATE_MEMBER:'Daftar anggota',UPDATE_MEMBER:'Kemas kini profil',ENABLE_MEMBER:'Aktifkan akses',DISABLE_MEMBER:'Nyahaktif akses',DELETE_MEMBER:'Padam akaun'};
+   field('v61Audit').replaceChildren();const labels={CREATE_MEMBER:'Daftar anggota',UPDATE_MEMBER:'Kemas kini profil',ENABLE_MEMBER:'Aktifkan akses',DISABLE_MEMBER:'Nyahaktif akses',DELETE_MEMBER:'Padam akaun',STOP_PATROL:'Hentikan rondaan'};
    for(const x of audit){const row=node('div',undefined,'admin-item'),by=roster.find(p=>p.id===x.actor_id)?.full_name||'Pentadbir',target=roster.find(p=>p.id===x.target_id)?.full_name||('Akaun · '+x.target_id.slice(0,8));row.append(node('strong',(labels[x.action]||x.action)+' · '+target),node('small',by+' · '+fmt(x.created_at)));field('v61Audit').append(row)}
    if(!audit.length)field('v61Audit').append(node('p','Tiada perubahan akaun melalui V6.1.'));
    try{const status=await callEdge({action:'status'});edgeReady=status.ready===true;autoEmail=edgeReady&&status.auto_email===true}catch{edgeReady=false;autoEmail=false}
    render();
    field('v61CreateStatus').textContent=edgeReady?(autoEmail?'Auto email aktif · kod dihantar selepas pendaftaran.':'Pendaftaran tersedia · auto email menunggu deploy Edge Function V6.2.'):'Pendaftaran baharu belum tersedia. Deploy Edge Function patrol-admin dahulu. Pengurusan profil tetap tersedia.';
-   msg('Pengurusan akaun aktif · '+roster.length+' profil.'+(!emailReady?' Paparan e-mel belum tersedia. Jalankan migration-v62-email.sql dan Semak sambungan.':'')); 
-  }catch(e){ready=false;edgeReady=false;deleteReady=false;emailReady=false;field('v61Management').hidden=true;msg('Pengurusan V6.1 belum tersedia. Jalankan migration-v61.sql atau semak akses admin. '+e.message,true)}finally{lock(false)}
+   msg('Pengurusan akaun aktif · '+roster.length+' profil.'+(!emailReady?' Paparan e-mel belum tersedia. Jalankan migration-v62-email.sql dan Semak sambungan.':'')+(!archiveReady?' Fungsi hentikan rondaan dan arkib menunggu migrasi V6.2 r5.':'')); 
+  }catch(e){ready=false;edgeReady=false;deleteReady=false;emailReady=false;archiveReady=false;field('v61Management').hidden=true;msg('Pengurusan V6.1 belum tersedia. Jalankan migration-v61.sql atau semak akses admin. '+e.message,true)}finally{lock(false)}
  }
  field('v61Search').oninput=render;field('v61Filter').onchange=render;field('v61Refresh').onclick=load;field('v61Cancel').onclick=()=>{field('v61Edit').hidden=true;editing=null;syncDelete()};
  field('v61EditEnabled').onchange=syncDelete;
+ async function stopMember(target,button){if(working||!ready||!archiveReady||target.role!=='member'||!activeIds.has(target.id))return;if(!confirm('Hentikan rondaan '+target.full_name+'? Checkpoint terakhir yang diterima server dikekalkan. Perubahan belum diselaraskan mungkin tidak disimpan.'))return;lock(true);button.disabled=true;try{const stopped=await rpc('patrol_admin_stop_member',{p_id:target.id});lock(false);await load();await refreshAdmin();msg(stopped>0?'Rondaan '+target.full_name+' dihentikan oleh admin.':'Tiada sesi aktif untuk dihentikan.')}catch(e){msg('Rondaan tidak dapat dihentikan: '+e.message,true)}finally{lock(false);button.disabled=false}}
  async function deleteMember(target,warning,button){
   if(working||!ready||!deleteReady||!target||target.role!=='member'||target.enabled!==false)return;
-  if(!confirm('Padam kekal akaun '+target.full_name+'? Akaun log masuk akan dibuang. Akaun yang mempunyai rekod rondaan tidak akan dipadam.'))return;
+  if(!confirm('Padam kekal akaun '+target.full_name+'? '+(archiveReady?'Sesi aktif akan dihentikan. Akaun log masuk dibuang tetapi sejarah rondaan dikekalkan.':'Akaun log masuk akan dibuang. Akaun yang mempunyai rekod rondaan tidak akan dipadam.')))return;
   lock(true);button.disabled=true;warning.hidden=true;let deleted=false;
-  try{if((await rpc('patrol_admin_delete_member',{p_id:target.id}))!==true)throw Error('Status pemadaman tidak dapat disahkan. Muat semula dahulu.');deleted=true;if(editing?.id===target.id){editing=null;field('v61Edit').hidden=true;}lock(false);await load();await refreshAdmin();msg('Akaun '+target.full_name+' berjaya dipadam.')}
+  try{if((await rpc('patrol_admin_delete_member',{p_id:target.id}))!==true)throw Error('Status pemadaman tidak dapat disahkan. Muat semula dahulu.');deleted=true;if(editing?.id===target.id){editing=null;field('v61Edit').hidden=true;}lock(false);await load();await refreshAdmin();msg('Akaun '+target.full_name+' berjaya dipadam.'+(archiveReady?' Sejarah rondaan dikekalkan.':''))}
   catch(e){if(deleted){msg('Akaun dipadam, tetapi paparan belum dimuat semula.',true)}else{warning.textContent='Pemadaman tidak berjaya: '+e.message;warning.classList.add('error');warning.hidden=false;msg(warning.textContent,true)}}
   finally{lock(false);if(!deleted)button.disabled=!deleteReady;}
  }

@@ -1,4 +1,5 @@
 import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r8';
+import {initAdminRoutes,initMemberRoutes} from './routes.js?v=v64-20261225-r1';
 import {createDashboard} from './dashboard.js?v=v63-20261225-r1';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './config.js';
 const $=id=>document.getElementById(id), show=(id,yes=true)=>$(id).hidden=!yes;
@@ -6,7 +7,7 @@ const KEY='ssd-v6-auth', base=SUPABASE_URL.replace(/\/$/,'');
 const configured=/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)&&SUPABASE_PUBLISHABLE_KEY.startsWith('sb_publishable_');
 let session=null,profile=null,run=null,timer=null,dirty=false,busy=false,loaded=false,rows=[],profiles=[],page=0,more=true,refreshing=null,change=0;
 const PAGE=50;
-let dashboard=null;
+let dashboard=null,adminRoutes=null,memberRoutes=null;
 function notice(id,msg,error=false){$(id).textContent=msg;$(id).classList.toggle('error',error);show(id,!!msg)}
 function saveSession(s){session=s;sessionStorage.setItem(KEY,JSON.stringify(s))}
 async function request(path,{method='GET',body,token=true}={}){
@@ -31,9 +32,10 @@ function el(tag,text,cls){let x=document.createElement(tag);x.textContent=text??
 function roleControls(){show('memberControls',profile.role==='member');show('adminControls',profile.role==='admin');show('refreshCommand',profile.role==='admin')}
 async function heartbeat(){if(!profile||document.hidden)return;try{await rpc('patrol_heartbeat')}catch(e){notice('commandMessage','Aktiviti tidak dapat dihantar: '+e.message,true)}}
 function controls(){
+ memberRoutes?.setDisabled();
  $('reset').disabled=busy||!!run;$('startShift').disabled=busy||!!run||!loaded;
  $('syncShift').disabled=busy||!run;$('endShift').disabled=busy||!run;
- $('sessionStatus').textContent=run?'Sesi aktif · mula '+fmt(run.started_at)+(dirty?' · perubahan belum dihantar':' · rekod diselaraskan'):'Tiada sesi aktif. Import checkpoint dan mulakan rondaan.';
+ $('sessionStatus').textContent=run?'Sesi aktif · mula '+fmt(run.started_at)+(dirty?' · perubahan belum dihantar':' · rekod diselaraskan'):'Tiada sesi aktif. Pilih laluan admin atau import checkpoint dan mulakan rondaan.';
 }
 async function fetchActive(){let result=await api('patrol_sessions?status=eq.active&user_id=eq.'+encodeURIComponent(profile.id)+'&select=*&limit=1');return result[0]||null}
 async function reconcileMember(){
@@ -53,12 +55,13 @@ async function enroll(){
  $('commandSubtitle').textContent=profile.full_name+' · '+profile.team;
  notice('commandMessage','Akses disahkan. Waktu rekod: Malaysia (MYT).');
  initPasswordChange({request,ensure,saveSession,email:user.email});
- if(profile.role==='admin'){dashboard=createDashboard({api,fmt});await refreshAdmin();await initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile})}else{
+ if(profile.role==='admin'){dashboard=createDashboard({api,fmt});await refreshAdmin();await initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile});adminRoutes=initAdminRoutes({api,rpc,fmt,profiles})}else{
   run=await fetchActive();window.V6_USER_ID=profile.id;window.V6_TEAM=profile.team;show('patrolApp');show('reset');
-  await import('./patrol-app.js');loaded=true;
+  await import('./patrol-app.js?v=v64-20261225-r1');loaded=true;
   $('team').value=profile.team;$('team').readOnly=true;
   if(run){window.V6_PATROL.restore(run.checkpoints)}
   dirty=false;controls();
+  memberRoutes=initMemberRoutes({api,fmt,canLoad:()=>loaded&&!busy&&!run,loadRoute:r=>{if(!loaded||busy||run)throw Error('Sesi rondaan sedang berjalan.');window.V6_PATROL.loadAssigned(r.checkpoints,r.title);dirty=false;controls();}});
   window.addEventListener('v6:change',()=>{if(run){dirty=true;change++;controls();queueSync()}});
  }
  await heartbeat();setInterval(async()=>{if(!document.hidden){await heartbeat();if(profile?.role==='admin')await refreshAdmin(false);else if(!busy){try{const ended=await reconcileMember();if(!ended&&run&&dirty)await sync(false)}catch(e){notice('commandMessage','Status sesi belum dapat disemak: '+e.message,true)}}}},60000);
@@ -85,7 +88,7 @@ async function getProfiles(){let all=[];for(let offset=0;offset<10000;offset+=50
 async function refreshAdmin(reset=true){
  if(busy)return;busy=true;
  try{
- profiles=await getProfiles();
+ profiles=await getProfiles();adminRoutes?.updateProfiles(profiles);
  if(reset){rows=[];page=0;more=true}
  const max=reset?PAGE:Math.max(PAGE,(page+1)*PAGE);
  let data=await api('patrol_sessions?select=*&order=started_at.desc,id.desc&limit='+Math.min(max,1000));

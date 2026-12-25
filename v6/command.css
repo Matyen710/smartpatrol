@@ -9,7 +9,4 @@
 .password-field .password-eye:hover{background:#edf2f6;color:#173d54}
 .password-field .password-eye:focus-visible{outline:2px solid #17669c;outline-offset:-2px}
 .password-eye svg{width:21px;height:21px}
-.login-privacy{margin:16px 0 0;font-size:12px;color:#567084}
-.login-privacy summary{width:max-content;cursor:pointer}
-.login-privacy p{font-size:12px;line-height:1.5;margin:8px 0 0}
 .access-card .credit{margin-top:14px}

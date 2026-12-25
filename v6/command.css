@@ -10,3 +10,5 @@
 .password-field .password-eye:focus-visible{outline:2px solid #17669c;outline-offset:-2px}
 .password-eye svg{width:21px;height:21px}
 .access-card .credit{margin-top:14px}
+
+.initial-password-actions{margin:8px 0 4px}.initial-password-actions button{min-height:36px;font-size:13px}.password-field input[readonly]{background:#f6f8fb;color:#173d54}#v61CredentialReceipt .password-field{margin-top:6px}#v61CredentialReceipt small{display:block;margin-top:8px}

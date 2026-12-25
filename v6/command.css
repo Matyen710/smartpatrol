@@ -12,3 +12,6 @@
 .access-card .credit{margin-top:14px}
 
 .initial-password-actions{margin:8px 0 4px}.initial-password-actions button{min-height:36px;font-size:13px}.password-field input[readonly]{background:#f6f8fb;color:#173d54}#v61CredentialReceipt .password-field{margin-top:6px}#v61CredentialReceipt small{display:block;margin-top:8px}
+
+/* Account removal: available only after disabled status is saved. */
+#v62Delete{background:#b42318;color:white;border:1px solid #b42318;font-weight:700}#v62Delete:hover{background:#912018}#v62Delete:focus-visible{outline:3px solid #f5a7a0;outline-offset:2px}#v62Delete:disabled{opacity:.55;cursor:not-allowed}

@@ -24,7 +24,7 @@ export function generateInitialPassword(){
 export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile}){
  if(profile.role!=='admin'||field('v61Panel'))return;
  const section=node('section',undefined,'card admin-card');section.id='v61Panel';
- section.innerHTML=`<div class="command-title"><div><h2>Pengurusan anggota · V6.2 r5</h2><p>Daftar dan kemas kini akaun anggota yang diluluskan.</p></div><button id="v61Refresh" class="secondary">Semak sambungan</button></div>
+ section.innerHTML=`<div class="command-title"><div><h2>Pengurusan anggota · V6.2 r6</h2><p>Daftar dan kemas kini akaun anggota yang diluluskan.</p></div><button id="v61Refresh" class="secondary">Semak sambungan</button></div>
  <p id="v61Notice" class="notice" role="status">Menyemak backend…</p>
  <div id="v61Management" hidden>
  <details id="v61CreateDetails"><summary><strong>＋ Daftar anggota baharu</strong></summary><p id="v61CreateStatus">Menyemak fungsi pendaftaran…</p>
@@ -33,11 +33,11 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
  <label for="v61Search">Cari nama, e-mel, pasukan atau nombor pekerja</label><input id="v61Search" placeholder="Cari anggota">
  <label for="v61Filter">Status akses</label><select id="v61Filter"><option value="">Semua akaun</option><option value="active">Aktif</option><option value="disabled">Dinyahaktif</option></select>
  <div id="v61List" class="admin-list"></div>
- <form id="v61Edit" hidden><h3>Kemas kini profil anggota</h3><label for="v61EditName">Nama penuh</label><input id="v61EditName" maxlength="150" required><label for="v62EditEmail">Alamat e-mel berdaftar</label><input id="v62EditEmail" type="email" readonly autocomplete="off"><label for="v61EditTeam">Pasukan</label><input id="v61EditTeam" maxlength="100" required><label for="v61EditWorker">No. pekerja</label><input id="v61EditWorker" maxlength="40"><label><input id="v61EditEnabled" type="checkbox" style="width:auto"> Akses aktif</label><div class="command-actions"><button id="v61Save" class="primary" type="submit">Simpan</button><button id="v61Cancel" type="button" class="secondary">Batal</button><button id="v62Delete" type="button" class="danger" hidden>Padam</button></div><p id="v62DeleteNotice" class="notice" role="status" hidden></p></form>
+ <form id="v61Edit" hidden><h3>Kemas kini profil anggota</h3><label for="v61EditName">Nama penuh</label><input id="v61EditName" maxlength="150" required><label for="v62EditEmail">Alamat e-mel berdaftar</label><input id="v62EditEmail" type="email" readonly autocomplete="off"><label for="v61EditTeam">Pasukan</label><input id="v61EditTeam" maxlength="100" required><label for="v61EditWorker">No. pekerja</label><input id="v61EditWorker" maxlength="40"><label><input id="v61EditEnabled" type="checkbox" style="width:auto"> Akses aktif</label><div class="command-actions"><button id="v61Save" class="primary" type="submit">Simpan</button><button id="v61Cancel" type="button" class="secondary">Batal</button><button id="v62Stop" type="button" class="danger member-stop">Hentikan rondaan</button><button id="v62Delete" type="button" class="danger" hidden>Padam</button></div><p id="v62StopStatus" role="status"></p><p id="v62DeleteNotice" class="notice" role="status" hidden></p></form>
  <details><summary><strong>Audit pengurusan akaun · 30 perubahan terakhir</strong></summary><div id="v61Audit" class="admin-list"></div></details>
  </div>`;
  document.getElementById('adminControls').insertBefore(section,document.getElementById('adminControls').children[1]);
- let roster=[],editing=null,working=false,ready=false,edgeReady=false,autoEmail=false,deleteReady=false,emailReady=false,archiveReady=false,activeIds=new Set();
+ let roster=[],editing=null,working=false,ready=false,edgeReady=false,autoEmail=false,deleteReady=false,emailReady=false,archiveReady=false,activeKnown=false,activeIds=new Set();
  const pw=field('v61Password'),mask=wireVisibility('v61Password','v61TogglePassword'),receiptMask=wireVisibility('v61ReceiptPassword','v61ReceiptEye');
  let receiptTimer=null;
  const countPassword=()=>{field('v61PasswordCount').textContent=pw.value?'Dijana automatik · '+pw.value.length+' aksara':'Akan dijana apabila borang dibuka'};
@@ -54,9 +54,10 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
 
  const msg=(s,error=false)=>{field('v61Notice').textContent=s;field('v61Notice').classList.toggle('error',error)};
  const callEdge=async body=>{await ensure();return request('/functions/v1/patrol-admin',{method:'POST',body})};
+ function syncStop(){const b=field('v62Stop'),s=field('v62StopStatus');b.disabled=working||!ready||!archiveReady||!editing||editing.role!=='member';s.textContent=!editing?'':!archiveReady?'Fungsi belum tersedia. Jalankan migration-v62-stop-archive.sql, kemudian Semak sambungan.':!activeKnown?'Status rondaan belum dapat disemak. Tekan Hentikan rondaan untuk semak di server.':activeIds.has(editing.id)?'Rondaan sedang berjalan.':'Tiada rondaan aktif.';}
  function syncDelete(){const btn=field('v62Delete');const eligible=!!(editing&&editing.role==='member'&&editing.enabled===false&&!field('v61EditEnabled').checked);btn.hidden=!eligible;btn.disabled=working||!eligible||!deleteReady;if(eligible&&!deleteReady){const warning=field('v62DeleteNotice');warning.textContent='Fungsi Padam belum tersedia. Jalankan migration-v62-delete.sql dan klik Semak sambungan.';warning.classList.add('error');warning.hidden=false;}}
- function openEdit(p,scroll=true){editing=p;field('v61EditName').value=p.full_name;field('v62EditEmail').value=p.email||'';field('v62EditEmail').placeholder=emailReady?'Tiada e-mel berdaftar':'E-mel belum tersedia';field('v61EditTeam').value=p.team;field('v61EditWorker').value=p.employee_no||'';field('v61EditEnabled').checked=p.enabled;field('v61Edit').hidden=false;field('v62DeleteNotice').hidden=true;syncDelete();if(scroll)field('v61Edit').scrollIntoView({behavior:'smooth',block:'center'})}
- function lock(v){working=v;field('v61CreateBtn').disabled=v||!edgeReady;field('v61Save').disabled=v;field('v61Refresh').disabled=v;field('v61Regenerate').disabled=v;field('v61CopyInitial').disabled=v;syncDelete();}
+ function openEdit(p,scroll=true){editing=p;field('v61EditName').value=p.full_name;field('v62EditEmail').value=p.email||'';field('v62EditEmail').placeholder=emailReady?'Tiada e-mel berdaftar':'E-mel belum tersedia';field('v61EditTeam').value=p.team;field('v61EditWorker').value=p.employee_no||'';field('v61EditEnabled').checked=p.enabled;field('v61Edit').hidden=false;field('v62DeleteNotice').hidden=true;syncDelete();syncStop();if(scroll)field('v61Edit').scrollIntoView({behavior:'smooth',block:'center'})}
+ function lock(v){working=v;field('v61CreateBtn').disabled=v||!edgeReady;field('v61Save').disabled=v;field('v61Refresh').disabled=v;field('v61Regenerate').disabled=v;field('v61CopyInitial').disabled=v;syncDelete();syncStop();}
  function render(){
   const list=field('v61List'),q=field('v61Search').value.trim().toLowerCase(),status=field('v61Filter').value;list.replaceChildren();
   for(const p of roster){
@@ -73,7 +74,7 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
    if(!ready)throw Error('Akses admin tidak dibenarkan');
    try{deleteReady=(await rpc('patrol_admin_delete_ready'))===true}catch{deleteReady=false}
    try{archiveReady=(await rpc('patrol_admin_archive_ready'))===true}catch{archiveReady=false}
-   activeIds=new Set();if(archiveReady){try{for(let offset=0;;offset+=500){const batch=await api('patrol_sessions?select=user_id&status=eq.active&order=user_id&limit=500&offset='+offset);for(const s of batch)activeIds.add(s.user_id);if(batch.length<500)break}}catch{activeIds=new Set()}}
+   activeIds=new Set();activeKnown=false;if(archiveReady){try{for(let offset=0;;offset+=500){const batch=await api('patrol_sessions?select=user_id&status=eq.active&order=user_id&limit=500&offset='+offset);for(const s of batch)activeIds.add(s.user_id);if(batch.length<500)break}activeKnown=true}catch{activeIds=new Set()}}
    syncDelete();
    field('v61Management').hidden=false;
    roster=[];emailReady=true;for(let offset=0;offset<10000;offset+=500){const batch=await api('patrol_profiles?select=id,full_name,team,role,enabled,employee_no'+(archiveReady?'&archived_at=is.null':'')+'&order=full_name.asc,id.asc&limit=500&offset='+offset);if(batch.length&&emailReady){try{const mail=await rpc('patrol_admin_member_emails',{p_ids:batch.map(p=>p.id)});const lookup=new Map(mail.map(m=>[m.id,m.email]));for(const p of batch)p.email=lookup.get(p.id)||''}catch{emailReady=false}}roster.push(...batch);if(batch.length<500)break}
@@ -90,7 +91,8 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
  }
  field('v61Search').oninput=render;field('v61Filter').onchange=render;field('v61Refresh').onclick=load;field('v61Cancel').onclick=()=>{field('v61Edit').hidden=true;editing=null;syncDelete()};
  field('v61EditEnabled').onchange=syncDelete;
- async function stopMember(target,button){if(working||!ready||!archiveReady||target.role!=='member'||!activeIds.has(target.id))return;if(!confirm('Hentikan rondaan '+target.full_name+'? Checkpoint terakhir yang diterima server dikekalkan. Perubahan belum diselaraskan mungkin tidak disimpan.'))return;lock(true);button.disabled=true;try{const stopped=await rpc('patrol_admin_stop_member',{p_id:target.id});lock(false);await load();await refreshAdmin();msg(stopped>0?'Rondaan '+target.full_name+' dihentikan oleh admin.':'Tiada sesi aktif untuk dihentikan.')}catch(e){msg('Rondaan tidak dapat dihentikan: '+e.message,true)}finally{lock(false);button.disabled=false}}
+ async function stopMember(target,button){if(working||!ready||!archiveReady||target.role!=='member')return;if(!confirm('Hentikan rondaan '+target.full_name+'? Checkpoint terakhir yang diterima server dikekalkan. Perubahan belum diselaraskan mungkin tidak disimpan.'))return;lock(true);button.disabled=true;try{const stopped=await rpc('patrol_admin_stop_member',{p_id:target.id});lock(false);await load();await refreshAdmin();msg(stopped>0?'Rondaan '+target.full_name+' dihentikan oleh admin.':'Tiada sesi aktif untuk dihentikan.')}catch(e){msg('Rondaan tidak dapat dihentikan: '+e.message,true)}finally{lock(false);if(button!==field('v62Stop'))button.disabled=!archiveReady;}}
+ field('v62Stop').onclick=()=>{if(editing)return stopMember(editing,field('v62Stop'))};
  async function deleteMember(target,warning,button){
   if(working||!ready||!deleteReady||!target||target.role!=='member'||target.enabled!==false)return;
   if(!confirm('Padam kekal akaun '+target.full_name+'? '+(archiveReady?'Sesi aktif akan dihentikan. Akaun log masuk dibuang tetapi sejarah rondaan dikekalkan.':'Akaun log masuk akan dibuang. Akaun yang mempunyai rekod rondaan tidak akan dipadam.')))return;

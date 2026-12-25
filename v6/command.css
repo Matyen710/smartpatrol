@@ -19,3 +19,5 @@
 .member-delete{margin-left:8px}.admin-item small.error{color:#a12424;font-weight:600}
 
 .member-stop{margin-left:8px;background:#b45309;color:white;border:1px solid #b45309;font-weight:700}.member-stop:hover{background:#92400e}
+
+#v62Stop{margin-left:0;flex-shrink:0}#v62Stop:disabled{opacity:.55;cursor:not-allowed}#v62StopStatus{font-size:14px;color:#516678;margin-top:9px}

@@ -1,0 +1,65 @@
+// V6.1 admin management UI: no private keys or elevated permissions in browser.
+const node=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+const field=(id)=>document.getElementById(id);
+const fmt=s=>s?new Date(s).toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur'}):'—';
+export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile}){
+ if(profile.role!=='admin'||field('v61Panel'))return;
+ const section=node('section',undefined,'card admin-card');section.id='v61Panel';
+ section.innerHTML=`<div class="command-title"><div><h2>Pengurusan anggota · V6.1</h2><p>Daftar dan kemas kini akaun anggota yang diluluskan.</p></div><button id="v61Refresh" class="secondary">Semak sambungan</button></div>
+ <p id="v61Notice" class="notice" role="status">Menyemak backend…</p>
+ <div id="v61Management" hidden>
+ <details id="v61CreateDetails"><summary><strong>＋ Daftar anggota baharu</strong></summary><p id="v61CreateStatus">Menyemak fungsi pendaftaran…</p>
+ <form id="v61Create" autocomplete="off"><label for="v61Email">Email anggota</label><input id="v61Email" type="email" required maxlength="254"><label for="v61Name">Nama penuh</label><input id="v61Name" required maxlength="150"><label for="v61Team">Pasukan</label><input id="v61Team" required maxlength="100"><label for="v61Worker">No. pekerja (pilihan)</label><input id="v61Worker" maxlength="40"><label for="v61Password">Kata laluan permulaan (12–72 aksara)</label><input id="v61Password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required><label><input id="v61Verified" type="checkbox" required style="width:auto"> Saya telah mengesahkan email anggota dan mendapat kebenaran pendaftaran.</label><p>Berikan kata laluan awal melalui saluran peribadi; anggota perlu menukarnya selepas login.</p><button id="v61CreateBtn" class="primary" type="submit" disabled>Daftar anggota</button></form></details>
+ <label for="v61Search">Cari nama, pasukan atau nombor pekerja</label><input id="v61Search" placeholder="Cari anggota">
+ <label for="v61Filter">Status akses</label><select id="v61Filter"><option value="">Semua akaun</option><option value="active">Aktif</option><option value="disabled">Dinyahaktif</option></select>
+ <div id="v61List" class="admin-list"></div>
+ <form id="v61Edit" hidden><h3>Kemas kini profil anggota</h3><label for="v61EditName">Nama penuh</label><input id="v61EditName" maxlength="150" required><label for="v61EditTeam">Pasukan</label><input id="v61EditTeam" maxlength="100" required><label for="v61EditWorker">No. pekerja</label><input id="v61EditWorker" maxlength="40"><label><input id="v61EditEnabled" type="checkbox" style="width:auto"> Akses aktif</label><div class="command-actions"><button id="v61Save" class="primary" type="submit">Simpan</button><button id="v61Cancel" type="button" class="secondary">Batal</button></div></form>
+ <details><summary><strong>Audit pengurusan akaun · 30 perubahan terakhir</strong></summary><div id="v61Audit" class="admin-list"></div></details>
+ </div>`;
+ document.getElementById('adminControls').insertBefore(section,document.getElementById('adminControls').children[1]);
+ let roster=[],editing=null,working=false,ready=false,edgeReady=false;
+ const msg=(s,error=false)=>{field('v61Notice').textContent=s;field('v61Notice').classList.toggle('error',error)};
+ const callEdge=async body=>{await ensure();return request('/functions/v1/patrol-admin',{method:'POST',body})};
+ function lock(v){working=v;field('v61CreateBtn').disabled=v||!edgeReady;field('v61Save').disabled=v;field('v61Refresh').disabled=v;}
+ function render(){
+  const list=field('v61List'),q=field('v61Search').value.trim().toLowerCase(),status=field('v61Filter').value;list.replaceChildren();
+  for(const p of roster){
+   if(status==='active'&&!p.enabled||status==='disabled'&&p.enabled||![p.full_name,p.team,p.employee_no].join(' ').toLowerCase().includes(q))continue;
+   const box=node('div',undefined,'admin-item');box.append(node('strong',p.full_name),node('small',p.team+' · No. pekerja: '+(p.employee_no||'—')),node('small',(p.role==='admin'?'Pentadbir':'Anggota')+' · '+(p.enabled?'Akses aktif':'Dinyahaktif'),p.enabled?'online':'offline'));
+   if(p.role==='member'){const edit=node('button','Edit akses / profil','secondary');edit.type='button';edit.onclick=()=>{if(working)return;editing=p;field('v61EditName').value=p.full_name;field('v61EditTeam').value=p.team;field('v61EditWorker').value=p.employee_no||'';field('v61EditEnabled').checked=p.enabled;field('v61Edit').hidden=false;field('v61Edit').scrollIntoView({behavior:'smooth',block:'center'})};box.append(edit)}
+   list.append(box)
+  }
+  if(!list.children.length)list.append(node('p','Tiada akaun sepadan.'));
+ }
+ async function load(){
+  if(working)return;lock(true);try{
+   ready=(await rpc('patrol_admin_ready'))===true;
+   if(!ready)throw Error('Akses admin tidak dibenarkan');
+   field('v61Management').hidden=false;
+   roster=[];for(let offset=0;offset<10000;offset+=500){const batch=await api('patrol_profiles?select=id,full_name,team,role,enabled,employee_no&order=full_name.asc,id.asc&limit=500&offset='+offset);roster.push(...batch);if(batch.length<500)break}
+   render();
+   const audit=await api('patrol_account_audit?select=actor_id,target_id,action,created_at&order=created_at.desc,id.desc&limit=30');
+   field('v61Audit').replaceChildren();const labels={CREATE_MEMBER:'Daftar anggota',UPDATE_MEMBER:'Kemas kini profil',ENABLE_MEMBER:'Aktifkan akses',DISABLE_MEMBER:'Nyahaktif akses'};
+   for(const x of audit){const row=node('div',undefined,'admin-item'),by=roster.find(p=>p.id===x.actor_id)?.full_name||'Pentadbir',target=roster.find(p=>p.id===x.target_id)?.full_name||'Akaun';row.append(node('strong',(labels[x.action]||x.action)+' · '+target),node('small',by+' · '+fmt(x.created_at)));field('v61Audit').append(row)}
+   if(!audit.length)field('v61Audit').append(node('p','Tiada perubahan akaun melalui V6.1.'));
+   try{edgeReady=(await callEdge({action:'status'})).ready===true}catch{edgeReady=false}
+   field('v61CreateStatus').textContent=edgeReady?'Pendaftaran melalui backend tersedia.':'Pendaftaran baharu belum tersedia. Deploy Edge Function patrol-admin dahulu. Pengurusan profil tetap tersedia.';
+   msg('Pengurusan akaun aktif · '+roster.length+' profil.'); 
+  }catch(e){ready=false;edgeReady=false;field('v61Management').hidden=true;msg('Pengurusan V6.1 belum tersedia. Jalankan migration-v61.sql atau semak akses admin. '+e.message,true)}finally{lock(false)}
+ }
+ field('v61Search').oninput=render;field('v61Filter').onchange=render;field('v61Refresh').onclick=load;field('v61Cancel').onclick=()=>{field('v61Edit').hidden=true;editing=null};
+ field('v61Create').onsubmit=async e=>{e.preventDefault();if(working||!ready||!edgeReady)return;lock(true);try{
+   await callEdge({action:'create',email:field('v61Email').value,password:field('v61Password').value,full_name:field('v61Name').value,team:field('v61Team').value,employee_no:field('v61Worker').value,confirm_verified:field('v61Verified').checked});
+   field('v61Create').reset();field('v61CreateDetails').open=false;lock(false);await load();await refreshAdmin();msg('Akaun anggota berjaya didaftarkan.');
+  }catch(e){msg('Pendaftaran gagal: '+e.message,true)}finally{field('v61Password').value='';lock(false)}};
+ field('v61Edit').onsubmit=async e=>{e.preventDefault();if(working||!ready||!editing)return;const next=field('v61EditEnabled').checked;if(editing.enabled&&!next&&!confirm('Nyahaktif akaun ini? Sesi rondaan aktif akan ditamatkan dan rekod dikekalkan.'))return;lock(true);
+  try{await rpc('patrol_admin_update_member',{p_id:editing.id,p_full_name:field('v61EditName').value,p_team:field('v61EditTeam').value,p_employee_no:field('v61EditWorker').value,p_enabled:next});editing=null;field('v61Edit').hidden=true;lock(false);await load();await refreshAdmin();msg('Perubahan profil disimpan.')}catch(e){msg('Kemas kini gagal: '+e.message,true)}finally{lock(false)}};
+ await load();
+}
+export function initPasswordChange({request,ensure,saveSession,email}){
+ if(field('v61PasswordPanel'))return;
+ const panel=node('details',undefined,'card shift-card');panel.id='v61PasswordPanel';
+ panel.innerHTML=`<summary><strong>Tukar kata laluan akaun</strong></summary><form id="v61ChangePass"><label for="v61OldPass">Kata laluan semasa</label><input id="v61OldPass" type="password" autocomplete="current-password" required><label for="v61NewPass">Kata laluan baharu (12–72 aksara)</label><input id="v61NewPass" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><label for="v61ConfirmPass">Ulang kata laluan baharu</label><input id="v61ConfirmPass" type="password" autocomplete="new-password" required minlength="12" maxlength="72"><button id="v61ChangeBtn" class="secondary" type="submit">Tukar kata laluan</button><p id="v61ChangeMsg" role="status"></p></form>`;
+ document.getElementById('commandPanel').append(panel);
+ field('v61ChangePass').onsubmit=async e=>{e.preventDefault();const old=field('v61OldPass').value,next=field('v61NewPass').value;if(!email||next!==field('v61ConfirmPass').value||old===next){field('v61ChangeMsg').textContent='Semak kata laluan baharu dan pengesahan.';return}field('v61ChangeBtn').disabled=true;try{await ensure();const s=await request('/auth/v1/token?grant_type=password',{method:'POST',token:false,body:{email,password:old}});saveSession(s);await request('/auth/v1/user',{method:'PUT',body:{password:next}});field('v61ChangeMsg').textContent='Kata laluan berjaya ditukar.';field('v61ChangePass').reset()}catch(e){field('v61ChangeMsg').textContent='Tidak berjaya: '+e.message}finally{field('v61OldPass').value='';field('v61NewPass').value='';field('v61ConfirmPass').value='';field('v61ChangeBtn').disabled=false}};
+}

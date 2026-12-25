@@ -1,3 +1,4 @@
+import {initAdminUsers,initPasswordChange} from './admin-users.js';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './config.js';
 const $=id=>document.getElementById(id), show=(id,yes=true)=>$(id).hidden=!yes;
 const KEY='ssd-v6-auth', base=SUPABASE_URL.replace(/\/$/,'');
@@ -11,7 +12,7 @@ async function request(path,{method='GET',body,token=true}={}){
   if(token&&session?.access_token)h.Authorization='Bearer '+session.access_token;
   const res=await fetch(base+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
   const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{data=raw}
-  if(!res.ok)throw new Error(data?.message||data?.msg||data?.error_description||'Permintaan gagal ('+res.status+')');
+  if(!res.ok)throw new Error(data?.message||data?.msg||data?.error_description||(typeof data?.error==='string'?data.error:null)||'Permintaan gagal ('+res.status+')');
   return data;
 }
 async function ensure(){
@@ -40,7 +41,8 @@ async function enroll(){
  $('commandHeading').textContent=profile.role==='admin'?'Dashboard Admin':'Rondaan anggota';
  $('commandSubtitle').textContent=profile.full_name+' · '+profile.team;
  notice('commandMessage','Akses disahkan. Waktu rekod: Malaysia (MYT).');
- if(profile.role==='admin'){await refreshAdmin()}else{
+ initPasswordChange({request,ensure,saveSession,email:user.email});
+ if(profile.role==='admin'){await refreshAdmin();await initAdminUsers({rpc,api,request,ensure,refreshAdmin,profile})}else{
   run=await fetchActive();window.V6_USER_ID=profile.id;window.V6_TEAM=profile.team;show('patrolApp');show('reset');
   await import('./patrol-app.js');loaded=true;
   $('team').value=profile.team;$('team').readOnly=true;

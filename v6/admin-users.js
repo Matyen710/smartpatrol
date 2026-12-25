@@ -9,7 +9,7 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
  <p id="v61Notice" class="notice" role="status">Menyemak backend…</p>
  <div id="v61Management" hidden>
  <details id="v61CreateDetails"><summary><strong>＋ Daftar anggota baharu</strong></summary><p id="v61CreateStatus">Menyemak fungsi pendaftaran…</p>
- <form id="v61Create" autocomplete="off"><label for="v61Email">Email anggota</label><input id="v61Email" type="email" required maxlength="254"><label for="v61Name">Nama penuh</label><input id="v61Name" required maxlength="150"><label for="v61Team">Pasukan</label><input id="v61Team" required maxlength="100"><label for="v61Worker">No. pekerja (pilihan)</label><input id="v61Worker" maxlength="40"><label for="v61Password">Kata laluan permulaan (12–72 aksara)</label><input id="v61Password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required><label><input id="v61Verified" type="checkbox" required style="width:auto"> Saya telah mengesahkan email anggota dan mendapat kebenaran pendaftaran.</label><p>Berikan kata laluan awal melalui saluran peribadi; anggota perlu menukarnya selepas login.</p><button id="v61CreateBtn" class="primary" type="submit" disabled>Daftar anggota</button></form></details>
+ <form id="v61Create" autocomplete="off"><label for="v61Email">Email anggota</label><input id="v61Email" type="email" required maxlength="254"><label for="v61Name">Nama penuh</label><input id="v61Name" required maxlength="150"><label for="v61Team">Pasukan</label><input id="v61Team" required maxlength="100"><label for="v61Worker">No. pekerja (pilihan)</label><input id="v61Worker" maxlength="40"><label for="v61Password">Kata laluan permulaan (12–72 aksara)</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:580px"><input id="v61Password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required aria-describedby="v61PasswordCount" style="flex:1;min-width:160px"><button id="v61TogglePassword" type="button" class="secondary" aria-controls="v61Password" aria-pressed="false">Papar</button></div><small id="v61PasswordCount" aria-live="polite" style="display:block;margin-top:6px;color:#526778">0 / minimum 12 aksara</small><label><input id="v61Verified" type="checkbox" required style="width:auto"> Saya telah mengesahkan email anggota dan mendapat kebenaran pendaftaran.</label><p>Berikan kata laluan awal melalui saluran peribadi; anggota perlu menukarnya selepas login.</p><button id="v61CreateBtn" class="primary" type="submit" disabled>Daftar anggota</button></form></details>
  <label for="v61Search">Cari nama, pasukan atau nombor pekerja</label><input id="v61Search" placeholder="Cari anggota">
  <label for="v61Filter">Status akses</label><select id="v61Filter"><option value="">Semua akaun</option><option value="active">Aktif</option><option value="disabled">Dinyahaktif</option></select>
  <div id="v61List" class="admin-list"></div>
@@ -18,6 +18,14 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
  </div>`;
  document.getElementById('adminControls').insertBefore(section,document.getElementById('adminControls').children[1]);
  let roster=[],editing=null,working=false,ready=false,edgeReady=false;
+ const pw=field('v61Password'),toggle=field('v61TogglePassword');
+ const mask=()=>{pw.type='password';toggle.textContent='Papar';toggle.setAttribute('aria-pressed','false')};
+ const countPassword=()=>{const count=pw.value.length;field('v61PasswordCount').textContent=count+' / minimum 12 aksara'+(count>=12?' · Mencukupi':'')};
+ toggle.onclick=()=>{if(pw.type==='text')mask();else{pw.type='text';toggle.textContent='Sembunyi';toggle.setAttribute('aria-pressed','true')}};
+ pw.addEventListener('input',countPassword);
+ field('v61CreateDetails').addEventListener('toggle',()=>{if(!field('v61CreateDetails').open)mask()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)mask()});
+
  const msg=(s,error=false)=>{field('v61Notice').textContent=s;field('v61Notice').classList.toggle('error',error)};
  const callEdge=async body=>{await ensure();return request('/functions/v1/patrol-admin',{method:'POST',body})};
  function lock(v){working=v;field('v61CreateBtn').disabled=v||!edgeReady;field('v61Save').disabled=v;field('v61Refresh').disabled=v;}
@@ -51,7 +59,7 @@ export async function initAdminUsers({rpc,api,request,ensure,refreshAdmin,profil
  field('v61Create').onsubmit=async e=>{e.preventDefault();if(working||!ready||!edgeReady)return;lock(true);try{
    await callEdge({action:'create',email:field('v61Email').value,password:field('v61Password').value,full_name:field('v61Name').value,team:field('v61Team').value,employee_no:field('v61Worker').value,confirm_verified:field('v61Verified').checked});
    field('v61Create').reset();field('v61CreateDetails').open=false;lock(false);await load();await refreshAdmin();msg('Akaun anggota berjaya didaftarkan.');
-  }catch(e){msg('Pendaftaran gagal: '+e.message,true)}finally{field('v61Password').value='';lock(false)}};
+  }catch(e){msg('Pendaftaran gagal: '+e.message,true)}finally{field('v61Password').value='';mask();countPassword();lock(false)}};
  field('v61Edit').onsubmit=async e=>{e.preventDefault();if(working||!ready||!editing)return;const next=field('v61EditEnabled').checked;if(editing.enabled&&!next&&!confirm('Nyahaktif akaun ini? Sesi rondaan aktif akan ditamatkan dan rekod dikekalkan.'))return;lock(true);
   try{await rpc('patrol_admin_update_member',{p_id:editing.id,p_full_name:field('v61EditName').value,p_team:field('v61EditTeam').value,p_employee_no:field('v61EditWorker').value,p_enabled:next});editing=null;field('v61Edit').hidden=true;lock(false);await load();await refreshAdmin();msg('Perubahan profil disimpan.')}catch(e){msg('Kemas kini gagal: '+e.message,true)}finally{lock(false)}};
  await load();

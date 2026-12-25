@@ -17,3 +17,5 @@
 #v62Delete,.member-delete{background:#b42318;color:white;border:1px solid #b42318;font-weight:700}#v62Delete:hover,.member-delete:hover{background:#912018}#v62Delete:focus-visible,.member-delete:focus-visible{outline:3px solid #f5a7a0;outline-offset:2px}#v62Delete:disabled,.member-delete:disabled{opacity:.55;cursor:not-allowed}
 
 .member-delete{margin-left:8px}.admin-item small.error{color:#a12424;font-weight:600}
+
+.member-stop{margin-left:8px;background:#b45309;color:white;border:1px solid #b45309;font-weight:700}.member-stop:hover{background:#92400e}

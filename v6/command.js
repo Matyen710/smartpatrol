@@ -1,4 +1,4 @@
-import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r6';
+import {initAdminUsers,initPasswordChange,wireVisibility} from './admin-users.js?v=v62-20261225-r7';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './config.js';
 const $=id=>document.getElementById(id), show=(id,yes=true)=>$(id).hidden=!yes;
 const KEY='ssd-v6-auth', base=SUPABASE_URL.replace(/\/$/,'');
@@ -29,7 +29,7 @@ function el(tag,text,cls){let x=document.createElement(tag);x.textContent=text??
 function roleControls(){show('memberControls',profile.role==='member');show('adminControls',profile.role==='admin');show('refreshCommand',profile.role==='admin')}
 async function heartbeat(){if(!profile||document.hidden)return;try{await rpc('patrol_heartbeat')}catch(e){notice('commandMessage','Aktiviti tidak dapat dihantar: '+e.message,true)}}
 function controls(){
- $('reset').disabled=busy||!!run;$('startShift').disabled=busy||!!run||!$('consent').checked;
+ $('reset').disabled=busy||!!run;$('startShift').disabled=busy||!!run||!loaded;
  $('syncShift').disabled=busy||!run;$('endShift').disabled=busy||!run;
  $('sessionStatus').textContent=run?'Sesi aktif · mula '+fmt(run.started_at)+(dirty?' · perubahan belum dihantar':' · rekod diselaraskan'):'Tiada sesi aktif. Import checkpoint dan mulakan rondaan.';
 }
@@ -40,7 +40,7 @@ async function reconcileMember(){
  if(!list.length||!list[0].enabled){sessionStorage.setItem('ssd-v6-notice','Akses akaun telah dinyahaktifkan atau dipadam oleh admin.');clearAuth();return true;}
  if(!run)return false;
  const currentId=run.id;const result=await api('patrol_sessions?id=eq.'+encodeURIComponent(currentId)+'&select=*&limit=1');if(run?.id!==currentId)return false;const saved=result[0];
- if(!saved||saved.status==='ended'){clearTimeout(scheduled);run=null;dirty=false;$('consent').checked=false;if(saved&&loaded)window.V6_PATROL.restore(saved.checkpoints);controls();notice('commandMessage',saved?.ended_by_admin?'Rondaan dihentikan oleh admin. Rekod terakhir telah disimpan.':'Sesi rondaan telah tamat di server.');return true;}
+ if(!saved||saved.status==='ended'){clearTimeout(scheduled);run=null;dirty=false;if(saved&&loaded)window.V6_PATROL.restore(saved.checkpoints);controls();notice('commandMessage',saved?.ended_by_admin?'Rondaan dihentikan oleh admin. Rekod terakhir telah disimpan.':'Sesi rondaan telah tamat di server.');return true;}
  return false;
 }
 async function enroll(){
@@ -55,7 +55,7 @@ async function enroll(){
   run=await fetchActive();window.V6_USER_ID=profile.id;window.V6_TEAM=profile.team;show('patrolApp');show('reset');
   await import('./patrol-app.js');loaded=true;
   $('team').value=profile.team;$('team').readOnly=true;
-  if(run){window.V6_PATROL.restore(run.checkpoints);$('consent').checked=true}
+  if(run){window.V6_PATROL.restore(run.checkpoints)}
   dirty=false;controls();
   window.addEventListener('v6:change',()=>{if(run){dirty=true;change++;controls();queueSync()}});
  }
@@ -64,9 +64,9 @@ async function enroll(){
 let scheduled=null;
 function queueSync(){clearTimeout(scheduled);scheduled=setTimeout(()=>sync(false),1800)}
 async function start(){
- if(busy||run||!$('consent').checked||!loaded)return;
+ if(busy||run||!loaded)return;
  if(!window.V6_PATROL.snapshot().length){notice('commandMessage','Import sekurang-kurangnya satu checkpoint dahulu.',true);return}
- if(!confirm('Mulakan sesi baru? Status lawatan lama akan dikosongkan dalam senarai tempatan.'))return;
+ if(!confirm('Mulakan sesi baru? Status lawatan lama akan dikosongkan dalam senarai tempatan dan rekod sesi baharu dihantar ke pusat kawalan.'))return;
  busy=true;controls();$('patrolApp').inert=true;try{window.V6_PATROL.resetVisits();run=record(await rpc('patrol_start',{p_checkpoints:window.V6_PATROL.snapshot()}));dirty=false;notice('commandMessage','Sesi rondaan telah direkodkan.')}catch(e){notice('commandMessage','Tidak dapat mula: '+e.message,true)}finally{busy=false;$('patrolApp').inert=false;controls()}
 }
 async function sync(end=false){
@@ -75,7 +75,7 @@ async function sync(end=false){
  if(end&&!confirm('Tamatkan sesi dan simpan rekod terkini?'))return;
  if(end&&window.V6_PATROL.snapshot().some(p=>!p.done)&&!confirm('Masih ada checkpoint belum selesai. Tamatkan juga?'))return;
  busy=true;controls();if(end)$('patrolApp').inert=true;let version=change;
- try{run=record(await rpc('patrol_sync',{p_id:run.id,p_revision:run.revision,p_checkpoints:window.V6_PATROL.snapshot(),p_end:end}));dirty=version!==change;notice('commandMessage',end?'Sesi tamat. Rekod disimpan.':'Rekod terakhir dihantar: '+fmt(run.updated_at));if(end){run=null;dirty=false;$('consent').checked=false;}else if(dirty)queueSync()}
+ try{run=record(await rpc('patrol_sync',{p_id:run.id,p_revision:run.revision,p_checkpoints:window.V6_PATROL.snapshot(),p_end:end}));dirty=version!==change;notice('commandMessage',end?'Sesi tamat. Rekod disimpan.':'Rekod terakhir dihantar: '+fmt(run.updated_at));if(end){run=null;dirty=false;}else if(dirty)queueSync()}
  catch(e){dirty=true;let ended=false;try{ended=await reconcileMember()}catch{}if(!ended)notice('commandMessage','Rekod belum dihantar: '+e.message+' · Cuba Hantar rekod semula. Jika sesi telah berubah, log masuk semula untuk memuat rekod server.',true)}
  finally{busy=false;$('patrolApp').inert=false;controls()}
 }
@@ -111,7 +111,7 @@ function clearAuth(){sessionStorage.removeItem(KEY);if(profile)sessionStorage.re
 const maskLoginPassword=wireVisibility('password','loginTogglePassword');
 $('loginForm').onsubmit=async e=>{e.preventDefault();maskLoginPassword();$('loginButton').disabled=true;try{saveSession(await request('/auth/v1/token?grant_type=password',{method:'POST',token:false,body:{email:$('email').value.trim(),password:$('password').value}}));$('password').value='';await enroll()}catch(e){sessionStorage.removeItem(KEY);session=null;show('access');show('commandPanel',false);show('patrolApp',false);show('logout',false);show('reset',false);notice('authMessage',e.message,true)}finally{$('loginButton').disabled=false}};
 $('logout').onclick=async()=>{if(busy)return;if(run&&dirty&&!confirm('Rekod belum dihantar. Log keluar tanpa menyelaraskan perubahan?'))return;try{await ensure();await request('/auth/v1/logout?scope=local',{method:'POST'})}catch{}clearAuth()};
-$('consent').onchange=controls;$('startShift').onclick=start;$('syncShift').onclick=()=>{dirty=true;sync(false)};$('endShift').onclick=()=>sync(true);$('refreshCommand').onclick=()=>refreshAdmin();$('searchRuns').oninput=renderAdmin;$('statusRuns').onchange=renderAdmin;$('moreRuns').onclick=nextPage;$('exportAdmin').onclick=download;
+$('startShift').onclick=start;$('syncShift').onclick=()=>{dirty=true;sync(false)};$('endShift').onclick=()=>sync(true);$('refreshCommand').onclick=()=>refreshAdmin();$('searchRuns').oninput=renderAdmin;$('statusRuns').onchange=renderAdmin;$('moreRuns').onclick=nextPage;$('exportAdmin').onclick=download;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&profile){heartbeat();if(profile.role==='member'&&!busy)reconcileMember().catch(()=>{})}});
 window.addEventListener('beforeunload',e=>{if(run&&dirty){e.preventDefault();e.returnValue=''}});
 if(!configured){show('setupNotice')}else{show('loginForm');const priorNotice=sessionStorage.getItem('ssd-v6-notice');if(priorNotice){sessionStorage.removeItem('ssd-v6-notice');notice('authMessage',priorNotice,true)}try{session=JSON.parse(sessionStorage.getItem(KEY));if(session){await ensure();await enroll()}}catch(e){sessionStorage.removeItem(KEY);session=null;show('access');show('commandPanel',false);show('patrolApp',false);show('logout',false);show('reset',false);notice('authMessage',e.message,true)}}
